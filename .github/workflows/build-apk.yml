@@ -1,3 +1,4 @@
+
 name: Build Harakah APK
 
 on:
@@ -12,42 +13,48 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Extract Harakah project
+      - name: Extract project ZIP
         run: |
-          mkdir extracted
-          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          mkdir -p extracted
+          ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
           if [ -z "$ZIP" ]; then
             echo "File ZIP tidak ditemukan"
             exit 1
           fi
           unzip -q "$ZIP" -d extracted
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - name: Locate Android project
+        run: |
+          SETTINGS=$(find extracted -type f -name "settings.gradle.kts" | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle.kts tidak ditemukan"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Project ditemukan: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Find Gradle project
-        run: |
-          GRADLEW=$(find extracted -type f -name gradlew | head -n 1)
-          if [ -z "$GRADLEW" ]; then
-            echo "Gradle wrapper tidak ditemukan"
-            exit 1
-          fi
-          echo "PROJECT_DIR=$(dirname "$GRADLEW")" >> $GITHUB_ENV
-          chmod +x "$GRADLEW"
+      - name: Setup Gradle 8.2
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.2"
 
-      - name: Build APK
-        run: |
-          cd "$PROJECT_DIR"
-          ./gradlew assembleDebug
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Upload Harakah APK
         uses: actions/upload-artifact@v4
         with:
           name: Harakah-APK
-          path: extracted/**/build/outputs/apk/**/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
